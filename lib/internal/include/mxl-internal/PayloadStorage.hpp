@@ -42,6 +42,34 @@ namespace mxl::lib
         mxlStatus _status;
     };
 
+    /** Name that selects the built-in host storage in the flow options. */
+    constexpr auto BUILT_IN_HOST_PAYLOAD_BACKEND = "host";
+
+    /**
+     * How the payload of a new discrete flow is stored. Built from the "payload" object of the writer's flow
+     * options.
+     */
+    struct MXL_EXPORT PayloadStorageSpec
+    {
+        /** Built-in host storage, no backend options. */
+        PayloadStorageSpec() noexcept;
+
+        /**
+         * \param[in] backend The backend that implements the storage, or empty for the built-in host storage.
+         * \param[in] backendOptions Options for the backend, as JSON object text, or empty if there are none.
+         */
+        PayloadStorageSpec(std::string backend, std::string backendOptions);
+
+        /**
+         * \return true if a backend library implements the storage, false for the built-in host storage.
+         */
+        [[nodiscard]]
+        bool usesBackend() const noexcept;
+
+        std::string backend;        ///< The backend name, or empty for the built-in host storage.
+        std::string backendOptions; ///< Options for the backend, as JSON object text, or empty. Validated by the backend.
+    };
+
     /**
      * Holds the payload of the ring buffer slots of a discrete flow.
      *
@@ -88,6 +116,15 @@ namespace mxl::lib
         virtual mxlGrainStorage slotStorage(std::size_t slot) const = 0;
 
         /**
+         * The number of payload bytes a slot holds. Readers and writers refuse a grain whose grainSize is larger.
+         * The value never comes from a grain header, which any process that can write to the flow can change.
+         * \param[in] slot The slot.
+         * \return The number of bytes, or 0 if slot is not less than slotCount().
+         */
+        [[nodiscard]]
+        virtual std::size_t slotCapacity(std::size_t slot) const noexcept = 0;
+
+        /**
          * Complete the storage layout of the flow.
          *
          * The caller passes a default layout: version, size, storage type, slot count and plane count set, and
@@ -130,7 +167,7 @@ namespace mxl::lib
 
     /**
      * Payload storage in host shared memory. This is the storage used by all flows created before storage types
-     * existed, and by all flows created without an explicit storage type.
+     * existed, and by all flows whose writer names no backend, or names "host".
      *
      * The payload of each slot directly follows its grain header in the shared memory segment of the grain.
      * The storage does not own that memory. The segments belong to the DiscreteFlowData the storage was built
@@ -159,6 +196,13 @@ namespace mxl::lib
         mxlGrainStorage slotStorage(std::size_t slot) const override;
 
         /**
+         * \see PayloadStorage::slotCapacity()
+         * The size of the grain segment mapped after the grain header.
+         */
+        [[nodiscard]]
+        std::size_t slotCapacity(std::size_t slot) const noexcept override;
+
+        /**
          * \see PayloadStorage::describeLayout()
          * Host storage keeps the default planes, which match the payload that follows each grain header.
          */
@@ -173,6 +217,8 @@ namespace mxl::lib
     private:
         /** Host address of the payload of each slot, indexed by slot. */
         std::vector<void*> _slotPayloads;
+        /** Number of payload bytes mapped after the header of each slot, indexed by slot. */
+        std::vector<std::size_t> _slotCapacities;
     };
 
     /**

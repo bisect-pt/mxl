@@ -68,6 +68,8 @@ namespace
         std::string stridePath;
         /** Number of slots. */
         std::uint32_t slotCount{0};
+        /** Size in bytes of the payload of one grain, which every slot holds. */
+        std::uint64_t grainPayloadSize{0};
         /** Distance in bytes between the starts of two slots. */
         std::uint64_t stride{0};
         /** Whether the mapping is writable. */
@@ -180,7 +182,8 @@ namespace
      * Read the slot stride that the writer recorded.
      * \param[in,out] instance The instance of a reader. Receives the stride.
      * \return MXL_STATUS_OK, MXL_ERR_NOT_FOUND if the file does not exist, MXL_ERR_UNSUPPORTED_OPERATION if it has another
-     *     version or none, MXL_ERR_INVALID_STATE if it is invalid, or MXL_ERR_UNKNOWN.
+     *     version or none, MXL_ERR_INVALID_STATE if it is invalid or its slots cannot hold the grain payload size, or
+     *     MXL_ERR_UNKNOWN.
      */
     mxlStatus readStride(Instance& instance) noexcept
     {
@@ -203,7 +206,8 @@ namespace
                 return MXL_ERR_UNSUPPORTED_OPERATION;
             }
             auto const it = root.find("stride");
-            if ((it == root.end()) || !it->second.is<double>() || (it->second.get<double>() < 1.0))
+            if ((it == root.end()) || !it->second.is<double>() || (it->second.get<double>() < 1.0) ||
+                (it->second.get<double>() < static_cast<double>(instance.grainPayloadSize)))
             {
                 return MXL_ERR_INVALID_STATE;
             }
@@ -292,6 +296,7 @@ namespace
                 return nullptr;
             }
             instance->slotCount = info->grainCount;
+            instance->grainPayloadSize = info->grainPayloadSize;
             instance->stride = strideFor(info->grainPayloadSize, SLOT_ALIGNMENT);
             instance->writable = (info->accessMode == MXL_PAYLOAD_BACKEND_ACCESS_READ_WRITE);
         }

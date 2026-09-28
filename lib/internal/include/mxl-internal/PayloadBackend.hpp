@@ -178,6 +178,14 @@ namespace mxl::lib
         mxlGrainStorage slotStorage(std::size_t slot) const override;
 
         /**
+         * \see PayloadStorage::slotCapacity()
+         * The grain payload size the backend was given, which it holds in every slot. See
+         * mxlPayloadBackendFlowInfo::grainPayloadSize.
+         */
+        [[nodiscard]]
+        std::size_t slotCapacity(std::size_t slot) const noexcept override;
+
+        /**
          * \see PayloadStorage::describeLayout()
          * \throws PayloadStorageError if the backend cannot describe the layout.
          */
@@ -194,8 +202,10 @@ namespace mxl::lib
          * \param[in] api The backend function table.
          * \param[in] instance The backend instance. Ownership passes to the new object.
          * \param[in] slotCount The number of slots of the flow.
+         * \param[in] slotCapacity The number of payload bytes the backend holds in every slot.
          */
-        PluginPayloadStorage(mxlPayloadBackendApiV1 const& api, mxlPayloadBackendInstance instance, std::size_t slotCount) noexcept;
+        PluginPayloadStorage(mxlPayloadBackendApiV1 const& api, mxlPayloadBackendInstance instance, std::size_t slotCount,
+            std::size_t slotCapacity) noexcept;
 
         /** The backend function table. Valid until the process exits. */
         mxlPayloadBackendApiV1 const* _api;
@@ -203,5 +213,75 @@ namespace mxl::lib
         mxlPayloadBackendInstance _instance;
         /** The number of slots of the flow. */
         std::size_t _slotCount;
+        /** The number of payload bytes the backend holds in every slot. */
+        std::size_t _slotCapacity;
+    };
+
+    /**
+     * Stands in for the storage of a flow whose backend cannot be used in this process, for example because the
+     * backend library is not installed or its device runtime is missing.
+     *
+     * A reader can still open the flow and read its metadata. Every access to the payload storage throws
+     * PayloadStorageError with the status that explains why the backend is not available.
+     */
+    class MXL_EXPORT
+    UnavailablePayloadStorage final : public PayloadStorage
+    {
+    public:
+        /**
+         * \param[in] type The storage type recorded for the flow.
+         * \param[in] slotCount The number of slots of the flow.
+         * \param[in] slotCapacity The grain payload size recorded for the flow.
+         * \param[in] status The status to report for every access to the payload storage.
+         * \param[in] reason A description of why the backend is not available.
+         */
+        UnavailablePayloadStorage(std::string type, std::size_t slotCount, std::size_t slotCapacity, mxlStatus status, std::string reason);
+
+        /** \see PayloadStorage::type() */
+        [[nodiscard]]
+        std::string_view type() const noexcept override;
+
+        /** \see PayloadStorage::slotCount() */
+        [[nodiscard]]
+        std::size_t slotCount() const noexcept override;
+
+        /**
+         * \see PayloadStorage::slotStorage()
+         * \throws PayloadStorageError always.
+         */
+        [[nodiscard]]
+        mxlGrainStorage slotStorage(std::size_t slot) const override;
+
+        /**
+         * \see PayloadStorage::slotCapacity()
+         * The grain payload size recorded for the flow, so that a reader can still read the grain headers that are
+         * consistent with it. The payload itself cannot be accessed.
+         */
+        [[nodiscard]]
+        std::size_t slotCapacity(std::size_t slot) const noexcept override;
+
+        /**
+         * \see PayloadStorage::describeLayout()
+         * \throws PayloadStorageError always.
+         */
+        void describeLayout(mxlGrainStorageLayout& layout) const override;
+
+        /**
+         * \see PayloadStorage::mapSlots()
+         * \throws PayloadStorageError always.
+         */
+        void mapSlots() const override;
+
+    private:
+        /** The storage type recorded for the flow. */
+        std::string _type;
+        /** The number of slots of the flow. */
+        std::size_t _slotCount;
+        /** The grain payload size recorded for the flow. */
+        std::size_t _slotCapacity;
+        /** The status reported for every access. */
+        mxlStatus _status;
+        /** Why the backend is not available. */
+        std::string _reason;
     };
 }
