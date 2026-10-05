@@ -351,7 +351,7 @@ namespace mxl::lib
         }
 
         // Load the backend before touching the file system, so that a missing backend leaves nothing behind.
-        mxlPayloadBackendApiV1 const* backendApi = nullptr;
+        mxlPayloadBackendApi const* backendApi = nullptr;
         if (storageSpec.usesBackend())
         {
             try
@@ -706,7 +706,7 @@ namespace mxl::lib
         auto const descriptor = readPayloadDescriptor(flowDir);
         auto const backendInfo = makeBackendFlowInfo(
             *flowData->flowInfo(), descriptor.slicesPerGrain, flowData->accessMode(), descriptor.grainPayloadSize);
-        mxlPayloadBackendApiV1 const* api = nullptr;
+        mxlPayloadBackendApi const* api = nullptr;
         try
         {
             api = &_backendLoader->load(descriptor.backend);
