@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -268,21 +269,34 @@ namespace mxl::lib
         }
 
         /**
+         * Read the definition of a published flow.
+         * \param[in] flowDir The flow directory.
+         * \return The flow definition, or an empty string if it cannot be read.
+         */
+        std::string readFlowDefinition(std::filesystem::path const& flowDir)
+        {
+            auto in = std::ifstream{makeFlowDescriptorFilePath(flowDir), std::ios::in};
+            return in ? std::string{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}} : std::string{};
+        }
+
+        /**
          * Describe a discrete flow to a backend.
          * \param[in] info The flow info.
          * \param[in] slicesPerGrain The number of slices in a grain.
          * \param[in] mode The access this process needs.
          * \param[in] grainPayloadSize The size in bytes of the payload of one grain.
+         * \param[in] flowDef The flow definition. The result points to it, so it must outlive the result.
          * \return The flow description for the backend.
          */
         mxlPayloadBackendFlowInfo makeBackendFlowInfo(mxlFlowInfo const& info, std::size_t slicesPerGrain, AccessMode mode,
-            std::uint64_t grainPayloadSize)
+            std::uint64_t grainPayloadSize, std::string const& flowDef)
         {
             auto result = mxlPayloadBackendFlowInfo{};
             result.structSize = sizeof(mxlPayloadBackendFlowInfo);
             result.grainCount = info.config.discrete.grainCount;
             result.grainPayloadSize = grainPayloadSize;
             result.format = info.config.common.format;
+            result.flowDefinition = flowDef.c_str();
 
             result.accessMode = (mode == AccessMode::READ_ONLY) ? MXL_PAYLOAD_BACKEND_ACCESS_READ_ONLY : MXL_PAYLOAD_BACKEND_ACCESS_READ_WRITE;
             result.slicesPerGrain = static_cast<std::uint32_t>(slicesPerGrain);
@@ -433,7 +447,7 @@ namespace mxl::lib
             // that the flow is complete when it is published.
             writePayloadDescriptor(
                 tempDirectory, storageSpec, backendApi->storageType, grainPayloadSize, static_cast<std::uint32_t>(grainNumOfSlices));
-            auto const backendInfo = makeBackendFlowInfo(info, grainNumOfSlices, AccessMode::READ_WRITE, grainPayloadSize);
+            auto const backendInfo = makeBackendFlowInfo(info, grainNumOfSlices, AccessMode::READ_WRITE, grainPayloadSize, flowDef);
             flowData->setPayloadStorage(PluginPayloadStorage::prepare(*backendApi, backendInfo, storageSpec.backendOptions, tempDirectory, finalDir));
         }
         else
@@ -704,8 +718,9 @@ namespace mxl::lib
         // The geometry comes from the payload descriptor, which is written once when the flow is created. The grain
         // headers are not used for it, since any process that can write to the flow can change them at any time.
         auto const descriptor = readPayloadDescriptor(flowDir);
+        auto const flowDef = readFlowDefinition(flowDir);
         auto const backendInfo = makeBackendFlowInfo(
-            *flowData->flowInfo(), descriptor.slicesPerGrain, flowData->accessMode(), descriptor.grainPayloadSize);
+            *flowData->flowInfo(), descriptor.slicesPerGrain, flowData->accessMode(), descriptor.grainPayloadSize, flowDef);
         mxlPayloadBackendApi const* api = nullptr;
         try
         {
